@@ -32,3 +32,48 @@ wang test . --native --strict -j 1
 ```
 
 Four VM and four native tests passed for parameter escaping/unchanged SQL, validation, authorization request construction and result mapping. Actual VM HTTP round-trip passed against a single ephemeral localhost fixture checking the exact POST target and SQL body (`examples/Loopback.wang`). No external network or ClickHouse server was contacted. Native tests exercise the pure request/result logic, not actual network execution. Live ClickHouse integration, server authentication, TLS and large streaming workloads are unverified. Explicit `var` spelling is used for source compatibility during Wang's immutable-binding migration; update non-reassigned bindings to `const` when that compiler reaches its stable release.
+
+## Game telemetry and bounded column batches
+
+`NewTsvReader(width, maximumRowBytes, maximumChunkBytes, maximumRowsPerBatch)`
+consumes **caller-provided UTF-8 byte windows** using `Feed(data, offset, length)`.
+It uses Wang's incremental UTF-8 decoder, so a scalar split between successive
+chunks is preserved. The reader keeps only the pending partial row plus a
+bounded chunk; callers own delivered batches and must release them when done.
+`TsvBatch.Columns` contains one `TsvColumn` per projected column, each with
+parallel `Values` and `Nulls` vectors; `RowCount` is the common length. The
+reader preserves text such as `0007`, decimal strings and Unicode without
+schema guessing. `\N` means NULL; `\\N` represents literal backslash-N.
+
+- Limits: 1–128 columns, 1–1,048,576 bytes/row or chunk, 1–4,096 rows/feed.
+  A chunk/window admission failure consumes nothing. Once parsing begins,
+  invalid UTF-8, malformed fields, width mismatch or budget failure rejects the
+  entire current batch and permanently invalidates the reader. Earlier delivered
+  batches are not rolled back. `Finish()` requires LF termination and a complete
+  UTF-8 scalar, and must succeed before treating the whole stream as complete.
+- Scope is canonical default ClickHouse `FORMAT TabSeparated` UTF-8 output:
+  default NULL marker, LF rows and canonical output escapes (see
+  [ClickHouse format documentation](https://clickhouse.com/docs/reference/formats/TabSeparated/TabSeparated)).
+  No header rows, totals/extremes, custom NULL markers, embedded raw line feeds,
+  alternate input escape forms, binary data or nested type interpretation.
+- `EncodeTsvBatch(batch, maximumBytes)` validates column lengths/null masks and
+  serializes a bounded batch. No partial output on budget/shape failure.
+- `BuildTsvInsert(endpoint, database, table, columns, batch, maximumBatchBytes,
+  maximumResponseBytes, timeoutMilliseconds)` validates simple identifiers and
+  emits an HTTP `INSERT ... FORMAT TabSeparated` request. `Send` is explicit;
+  there is no automatic retry of inserts. Schema compatibility, deduplication,
+  transactional delivery and server ACKs remain the caller's responsibility.
+  Bound batches can be queued by caller to limit memory and backpressure.
+
+See [`examples/TelemetryBatch.wang`](examples/TelemetryBatch.wang) for two
+synthetic events using byte-chunk ingestion and nullable details. It requires an
+explicit caller-owned endpoint (no default credentials or fallback address).
+`Net.HttpFetch` is still a bounded, buffered HTTP transport: this is an
+incremental **data codec**, not a streaming HTTP response or a big-data engine.
+
+Verification: Wang 1.0.9 macOS arm64, VM and native 7/7 each. A tiny VM
+loopback HTTP fixture checked the exact two-event POST request including UTF-8,
+NULL and escaped tab. The reader test covers split UTF-8 and escape boundaries,
+invalid bytes and missing final LF; budget rejection produces no partial batch.
+No real ClickHouse server, multi-gigabyte dataset, authenticated TLS or native
+network execution was tested.

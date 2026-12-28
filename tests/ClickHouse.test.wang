@@ -48,3 +48,69 @@ fn AuthorizationOnlyOnSecureOrigins() {
     AssertEq(Json.AsString(Json.Get(Json.Get(authorized.Options, "headers"), "Authorization")), "Basic YWJjOmRlZg==");
     Assert(!ch.Authorize(secure, "bad:name", "def").Ok);
 }
+
+@Test
+fn TsvColumnBatchesAcrossUtf8AndEscapeBoundaries() {
+    var reader = ch.NewTsvReader(3, 64, 64, 3);
+    var content = ("001\t茶" + r#"\twin"# + "\t" + r#"\N"# + "\n002\t" + r#"\\N"# + "\t\n").AsBytes();
+    var first = reader.Feed(content, 0, 5);
+    Assert(first.Ok);
+    AssertEq(first.RowCount, 0);
+    var middle = reader.Feed(content, 5, 3);
+    Assert(middle.Ok);
+    AssertEq(middle.RowCount, 0);
+    var batch = reader.Feed(content, 8, content.Len() - 8);
+    Assert(batch.Ok);
+    AssertEq(batch.RowCount, 2);
+    AssertEq(batch.Columns.Get(0).Values.Get(0), "001");
+    AssertEq(batch.Columns.Get(1).Values.Get(0), "茶\twin");
+    Assert(batch.Columns.Get(2).Nulls.Get(0));
+    AssertEq(batch.Columns.Get(1).Values.Get(1), r#"\N"#);
+    Assert(!batch.Columns.Get(1).Nulls.Get(1));
+    AssertEq(batch.Columns.Get(2).Values.Get(1), "");
+    Assert(!batch.Columns.Get(2).Nulls.Get(1));
+    Assert(reader.Finish().Ok);
+    Assert(!reader.Feed(content, 0, 1).Ok);
+    var encoded = ch.EncodeTsvBatch(batch, 64);
+    Assert(encoded.Ok);
+    AssertEq(encoded.Body, content.AsString());
+}
+
+@Test
+fn TsvRejectsMalformedAndOversizeWithoutPartialRows() {
+    var reader = ch.NewTsvReader(2, 16, 7, 2);
+    var data = "a\tb\na\tb\n".AsBytes();
+    Assert(!reader.Feed(data, 0, data.Len()).Ok);
+    var first = reader.Feed(data, 0, 4);
+    Assert(first.Ok);
+    AssertEq(first.RowCount, 1);
+    var malformed = "c\td\nwrong\n".AsBytes();
+    var rejecting = ch.NewTsvReader(2, 16, 32, 4);
+    var fail = rejecting.Feed(malformed, 0, malformed.Len());
+    Assert(!fail.Ok);
+    AssertEq(fail.RowCount, 0);
+    Assert(!rejecting.Finish().Ok);
+    var dangling = ch.NewTsvReader(1, 8, 8, 2);
+    var partial = "no-lf".AsBytes();
+    Assert(dangling.Feed(partial, 0, partial.Len()).Ok);
+    Assert(!dangling.Finish().Ok);
+    var invalid = ch.NewTsvReader(1, 8, 8, 2);
+    var invalidBytes = Bytes.New(1);
+    invalidBytes[0] = 255;
+    Assert(!invalid.Feed(invalidBytes, 0, 1).Ok);
+}
+
+@Test
+fn TsvInsertUsesValidatedIdentifiersAndBoundedBody() {
+    var reader = ch.NewTsvReader(2, 64, 64, 4);
+    var data = ("7\t" + r#"example\nmessage"# + "\n").AsBytes();
+    var batch = reader.Feed(data, 0, data.Len());
+    Assert(batch.Ok);
+    var columns: List<string> = List.New();
+    columns.Push("player_id"); columns.Push("event");
+    var request = ch.BuildTsvInsert("http://localhost:8123", "analytics", "game_events", columns, batch, 64, 1024, 5000);
+    Assert(request.Ok);
+    AssertEq(Json.AsString(Json.Get(request.Options, "body")), "INSERT INTO `game_events` (`player_id`, `event`) FORMAT TabSeparated\n" + data.AsString());
+    Assert(!ch.BuildTsvInsert("http://localhost:8123", "analytics", "bad;DROP", columns, batch, 64, 1024, 5000).Ok);
+    Assert(!ch.BuildTsvInsert("http://localhost:8123", "analytics", "game_events", columns, batch, 1, 1024, 5000).Ok);
+}

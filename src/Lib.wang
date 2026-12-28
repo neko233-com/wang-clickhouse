@@ -1,5 +1,6 @@
 // ClickHouse HTTP query protocol. Values use ClickHouse typed placeholders.
 import uri;
+import utf8;
 
 pub class QueryRequest {
     Ok: bool;
@@ -91,4 +92,210 @@ pub fn Authorize(request: QueryRequest, user: string, password: string) -> Query
 pub fn Send(request: QueryRequest) -> QueryResult {
     if (!request.Ok) { return new QueryResult { Ok: false, Status: 0, Body: "", Error: request.Error }; }
     return DecodeResponse(Net.HttpFetch(request.Url, request.Options));
+}
+
+// ClickHouse canonical UTF-8 TabSeparated output, one LF-terminated row per line.
+// Batches own column vectors and NULL masks; caller controls retention.
+pub class TsvColumn {
+    Values: List<string>;
+    Nulls: List<bool>;
+}
+
+pub class TsvBatch {
+    Ok: bool;
+    Error: string;
+    RowCount: int64;
+    Columns: List<TsvColumn>;
+}
+
+class TsvCell {
+    Ok: bool;
+    IsNull: bool;
+    Value: string;
+}
+
+fn FailedTsv(error: string) -> TsvBatch {
+    return new TsvBatch { Ok: false, Error: error, RowCount: 0, Columns: List.New() };
+}
+
+fn EmptyTsv(width: int32) -> TsvBatch {
+    var columns: List<TsvColumn> = List.New();
+    var index: int32 = 0;
+    while (index < width) {
+        columns.Push(new TsvColumn { Values: List.New(), Nulls: List.New() });
+        index += 1;
+    }
+    return new TsvBatch { Ok: true, Error: "", RowCount: 0, Columns: columns };
+}
+
+fn InvalidTsvCell() -> TsvCell {
+    return new TsvCell { Ok: false, IsNull: false, Value: "" };
+}
+
+fn DecodeTsvCell(raw: string) -> TsvCell {
+    if (raw == r#"\N"#) { return new TsvCell { Ok: true, IsNull: true, Value: "" }; }
+    if (raw.Contains("\u{0000}") || raw.Contains("\r")) { return InvalidTsvCell(); }
+    if (!raw.Contains("\\")) { return new TsvCell { Ok: true, IsNull: false, Value: raw }; }
+    var characters = raw.Split("");
+    var output: List<string> = List.New();
+    var index: int32 = 0;
+    while (index < characters.Len()) {
+        var symbol = characters[index];
+        index += 1;
+        if (symbol == "\\") {
+            if (index >= characters.Len()) { return InvalidTsvCell(); }
+            var escape = characters[index];
+            index += 1;
+            if (escape == "b") { symbol = "\u{0008}"; }
+            else if (escape == "f") { symbol = "\u{000c}"; }
+            else if (escape == "r") { symbol = "\r"; }
+            else if (escape == "n") { symbol = "\n"; }
+            else if (escape == "t") { symbol = "\t"; }
+            else if (escape == "0") { symbol = "\u{0000}"; }
+            else if (escape == "'" || escape == "\\") { symbol = escape; }
+            else { return InvalidTsvCell(); }
+        }
+        output.Push(symbol);
+    }
+    return new TsvCell { Ok: true, IsNull: false, Value: output.Join("") };
+}
+
+fn AppendTsvRow(batch: TsvBatch, row: string, width: int32) -> bool {
+    if (row.Len() - row.Replace("\t", "").Len() != width - 1) { return false; }
+    var fields = row.Split("\t");
+    if (fields.Len() != width) { return false; }
+    var index: int32 = 0;
+    while (index < width) {
+        var cell = DecodeTsvCell(fields[index]);
+        if (!cell.Ok) { return false; }
+        var column = batch.Columns.Get(index);
+        column.Values.Push(cell.Value);
+        column.Nulls.Push(cell.IsNull);
+        index += 1;
+    }
+    batch.RowCount += 1;
+    return true;
+}
+
+pub class TsvReader {
+    Width: int32;
+    MaxRowBytes: int32;
+    MaxChunkBytes: int32;
+    MaxRowsPerBatch: int32;
+    Decoder: utf8.Decoder;
+    Pending: string;
+    Failure: string;
+    Closed: bool;
+
+    fn Reject(error: string) -> TsvBatch {
+        self.Failure = error;
+        self.Pending = "";
+        return FailedTsv(error);
+    }
+
+    pub fn Feed(data: bytes, offset: int32, length: int32) -> TsvBatch {
+        if (self.Failure != "") { return FailedTsv(self.Failure); }
+        if (self.Closed) { return FailedTsv("reader finished"); }
+        if (offset < 0 || length < 0 || offset > data.Len() || length > data.Len() - offset) { return FailedTsv("invalid input window"); }
+        if (length > self.MaxChunkBytes) { return FailedTsv("chunk too large"); }
+        var decoded = self.Decoder.feed_window(data, offset, length, self.MaxChunkBytes);
+        if (!decoded.ok) { return self.Reject(decoded.code); }
+        var chunk = self.Pending + decoded.text;
+        var rowsInChunk = chunk.Len() - chunk.Replace("\n", "").Len();
+        if (rowsInChunk > self.MaxRowsPerBatch) { return self.Reject("row batch too large"); }
+        var lines = chunk.Split("\n");
+        var batch = EmptyTsv(self.Width);
+        var index: int32 = 0;
+        while (index + 1 < lines.Len()) {
+            var line = lines[index];
+            if (line.AsBytes().Len() > self.MaxRowBytes) { return self.Reject("row too large"); }
+            if (!AppendTsvRow(batch, line, self.Width)) { return self.Reject("invalid TSV row"); }
+            index += 1;
+        }
+        self.Pending = lines[index];
+        if (self.Pending.AsBytes().Len() > self.MaxRowBytes) { return self.Reject("row too large"); }
+        return batch;
+    }
+
+    pub fn Finish() -> TsvBatch {
+        if (self.Failure != "") { return FailedTsv(self.Failure); }
+        if (self.Closed) { return EmptyTsv(self.Width); }
+        var tail = self.Decoder.finish();
+        if (!tail.ok) { return self.Reject(tail.code); }
+        if (self.Pending != "") { return self.Reject("missing final LF"); }
+        self.Closed = true;
+        return EmptyTsv(self.Width);
+    }
+}
+
+pub fn NewTsvReader(width: int32, maximumRowBytes: int32, maximumChunkBytes: int32, maximumRowsPerBatch: int32) -> TsvReader {
+    var error = "";
+    if (width < 1 || width > 128 || maximumRowBytes < 1 || maximumRowBytes > 1048576 || maximumChunkBytes < 1 || maximumChunkBytes > 1048576 || maximumRowsPerBatch < 1 || maximumRowsPerBatch > 4096) { error = "invalid TSV limits"; }
+    return new TsvReader { Width: width, MaxRowBytes: maximumRowBytes, MaxChunkBytes: maximumChunkBytes, MaxRowsPerBatch: maximumRowsPerBatch, Decoder: utf8.decoder(), Pending: "", Failure: error, Closed: false };
+}
+
+pub class EncodedTsv {
+    Ok: bool;
+    Error: string;
+    Body: string;
+}
+
+fn FailedEncoding(error: string) -> EncodedTsv {
+    return new EncodedTsv { Ok: false, Error: error, Body: "" };
+}
+
+fn EscapeTsv(value: string) -> string {
+    return value.Replace("\\", r#"\\"#).Replace("\u{0008}", r#"\b"#).Replace("\u{000c}", r#"\f"#).Replace("\r", r#"\r"#).Replace("\n", r#"\n"#).Replace("\t", r#"\t"#).Replace("\u{0000}", r#"\0"#).Replace("'", r#"\'"#);
+}
+
+pub fn EncodeTsvBatch(batch: TsvBatch, maximumBytes: int64) -> EncodedTsv {
+    if (!batch.Ok || batch.RowCount < 0 || batch.RowCount > 4096 || batch.Columns.Len() < 1 || batch.Columns.Len() > 128 || maximumBytes < 1 || maximumBytes > 1048576) { return FailedEncoding("invalid TSV encoding limits"); }
+    var columnIndex: int32 = 0;
+    while (columnIndex < batch.Columns.Len()) {
+        var column = batch.Columns.Get(columnIndex);
+        if (column.Values.Len() != batch.RowCount || column.Nulls.Len() != batch.RowCount) { return FailedEncoding("inconsistent column size"); }
+        columnIndex += 1;
+    }
+    var parts: List<string> = List.New();
+    var remaining = maximumBytes;
+    var rowIndex: int32 = 0;
+    while (rowIndex < batch.RowCount) {
+        columnIndex = 0;
+        while (columnIndex < batch.Columns.Len()) {
+            var column = batch.Columns.Get(columnIndex);
+            var escaped = r#"\N"#;
+            if (!column.Nulls.Get(rowIndex)) {
+                var value = column.Values.Get(rowIndex);
+                if (value.AsBytes().Len() >= remaining) { return FailedEncoding("encoded batch too large"); }
+                escaped = EscapeTsv(value);
+            }
+            var cost: int64 = escaped.AsBytes().Len() + 1;
+            if (cost > remaining) { return FailedEncoding("encoded batch too large"); }
+            remaining -= cost;
+            parts.Push(escaped);
+            if (columnIndex + 1 == batch.Columns.Len()) { parts.Push("\n"); } else { parts.Push("\t"); }
+            columnIndex += 1;
+        }
+        rowIndex += 1;
+    }
+    return new EncodedTsv { Ok: true, Error: "", Body: parts.Join("") };
+}
+
+pub fn BuildTsvInsert(endpoint: string, database: string, table: string, columns: List<string>, batch: TsvBatch, maximumBatchBytes: int64, maximumResponseBytes: int64, timeoutMilliseconds: int64) -> QueryRequest {
+    if (!IsParameterName(table) || columns.Len() == 0 || columns.Len() != batch.Columns.Len() || batch.RowCount == 0) { return InvalidRequest("invalid insert target or empty batch"); }
+    var names: List<string> = List.New();
+    var seen: Map<string, bool> = Map.New();
+    var index: int32 = 0;
+    while (index < columns.Len()) {
+        var name = columns.Get(index);
+        if (!IsParameterName(name) || seen.Has(name)) { return InvalidRequest("invalid or duplicate column name"); }
+        seen.Set(name, true);
+        names.Push("`" + name + "`");
+        index += 1;
+    }
+    var encoded = EncodeTsvBatch(batch, maximumBatchBytes);
+    if (!encoded.Ok) { return InvalidRequest(encoded.Error); }
+    var sql = "INSERT INTO `" + table + "` (" + names.Join(", ") + ") FORMAT TabSeparated\n" + encoded.Body;
+    var parameters: Map<string, string> = Map.New();
+    return BuildRequest(endpoint, database, sql, parameters, maximumResponseBytes, timeoutMilliseconds);
 }

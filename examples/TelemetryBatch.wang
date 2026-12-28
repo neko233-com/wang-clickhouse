@@ -1,0 +1,21 @@
+import "../src/Lib.wang" as clickhouse;
+
+// Tiny synthetic game telemetry example. Requires a caller-owned test endpoint.
+fn main() {
+    var args = Os.Args();
+    AssertEq(args.Len(), 1);
+    var bytes = ("0007\tweapon_hit\t" + r#"\N"# + "\n0008\t" + r#"combo\tend"# + "\t茶\n").AsBytes();
+    var reader = clickhouse.NewTsvReader(3, 128, 128, 8);
+    var first = reader.Feed(bytes, 0, 8);
+    Assert(first.Ok && first.RowCount == 0);
+    var batch = reader.Feed(bytes, 8, bytes.Len() - 8);
+    Assert(batch.Ok && batch.RowCount == 2);
+    Assert(reader.Finish().Ok);
+    var names: List<string> = List.New();
+    names.Push("player_id"); names.Push("event_name"); names.Push("detail");
+    var request = clickhouse.BuildTsvInsert(args.Get(0), "analytics", "game_events", names, batch, 512, 512, 2000);
+    Assert(request.Ok);
+    var sent = clickhouse.Send(request);
+    if (!sent.Ok) { Panic(sent.Error); }
+    Io.Println("telemetry batch request accepted");
+}
