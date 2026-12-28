@@ -1,0 +1,12 @@
+import "../src/Lib.wang" as ch;
+
+fn main() {
+    var args = Os.Args();
+    var parameters: Map<string, string> = Map.New();
+    parameters.Set("name", "a&b");
+    var result = ch.Execute(args.Get(0), "default", r#"SELECT {name:String}"#, parameters, 1024, 2000);
+    Assert(result.Ok);
+    AssertEq(result.Status, 200);
+    AssertEq(result.Body, "a&b\n");
+    Io.Println("ClickHouse HTTP fixture passed");
+}

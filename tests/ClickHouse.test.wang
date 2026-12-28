@@ -1,0 +1,50 @@
+import "../src/Lib.wang" as ch;
+
+@Test
+fn ParameterValuesStayOutOfSql() {
+    var params: Map<string, string> = Map.New();
+    params.Set("name", "a&b=茶?#'");
+    var request = ch.BuildRequest("http://localhost:8123", "default", r#"SELECT {name:String}"#, params, 1024, 5000);
+    Assert(request.Ok);
+    AssertEq(request.Url, "http://localhost:8123/?database=default&param_name=a%26b%3D%E8%8C%B6%3F%23%27");
+    AssertEq(Json.AsString(Json.Get(request.Options, "body")), r#"SELECT {name:String}"#);
+    AssertEq(Json.AsI64(Json.Get(request.Options, "maxResponseBytes")), 1024);
+}
+
+@Test
+fn InvalidInputsRejected() {
+    var params: Map<string, string> = Map.New();
+    Assert(!ch.BuildRequest("http://localhost:8123/?x=1", "default", "SELECT 1", params, 1024, 1000).Ok);
+    Assert(!ch.BuildRequest("file:///tmp/x", "default", "SELECT 1", params, 1024, 1000).Ok);
+    Assert(!ch.BuildRequest("http://localhost:8123", "default", "", params, 1024, 1000).Ok);
+    Assert(!ch.BuildRequest("http://localhost:8123", "default", "SELECT 1", params, 0, 1000).Ok);
+    params.Set("bad&name", "x");
+    Assert(!ch.BuildRequest("http://localhost:8123", "default", "SELECT 1", params, 1024, 1000).Ok);
+}
+
+@Test
+fn HttpErrorsAndTransportErrors() {
+    var good = ch.DecodeResponse(Json.Parse(r#"{"Ok":true,"Status":200,"Body":"1\n","Error":""}"#));
+    Assert(good.Ok);
+    AssertEq(good.Body, "1\n");
+    var error = ch.DecodeResponse(Json.Parse(r#"{"Ok":true,"Status":400,"Body":"DB::Exception","Error":""}"#));
+    Assert(!error.Ok);
+    AssertEq(error.Status, 400);
+    AssertEq(error.Body, "DB::Exception");
+    var failed = ch.DecodeResponse(Json.Parse(r#"{"Ok":false,"Status":0,"Body":"","Error":"timeout"}"#));
+    Assert(!failed.Ok);
+    AssertEq(failed.Error, "timeout");
+}
+
+@Test
+fn AuthorizationOnlyOnSecureOrigins() {
+    var params: Map<string, string> = Map.New();
+    var plain = ch.BuildRequest("http://localhost:8123", "default", "SELECT 1", params, 1024, 1000);
+    Assert(!ch.Authorize(plain, "abc", "def").Ok);
+    var secure = ch.BuildRequest("https://localhost:8443", "default", "SELECT 1", params, 1024, 1000);
+    var authorized = ch.Authorize(secure, "abc", "def");
+    Assert(authorized.Ok);
+    AssertEq(authorized.Url, secure.Url);
+    AssertEq(Json.AsString(Json.Get(Json.Get(authorized.Options, "headers"), "Authorization")), "Basic YWJjOmRlZg==");
+    Assert(!ch.Authorize(secure, "bad:name", "def").Ok);
+}
