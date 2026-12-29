@@ -9,8 +9,8 @@ description: "Build bounded ClickHouse query/TSV telemetry requests and exact en
 Use the exact package API, not a guessed standard-library equivalent.
 
 - Package: `wang-clickhouse`, manifest version `0.1.0`, entry `src/Lib.wang`.
-- Source revision: `e816d3557380fb10f7b75ad7706076d9d6a3b901` (reviewed source, not a release tag).
-- Catalog source evidence: `e816d3557380fb10f7b75ad7706076d9d6a3b901` (historical proof may differ from the source revision).
+- Source revision: `1dd80777d8a844d5da600aa52d5b421b948debc3` (reviewed source, not a release tag).
+- Catalog source evidence: `c3320a7e95637d08d339eada24901e4e242509f7` (historical proof may differ from the source revision).
 - Declared dependency aliases: http. Preserve a checked lock and the configured shared cache.
 - Read `wang.toml`, `src/Lib.wang`, and `README.md` before implementing a consumer; exact signatures and limitations live there. Relative imports are case-sensitive.
 - For a new consumer, the named-ref descriptor is `clickhouse = { git = "https://github.com/neko233-com/wang-clickhouse", branch = "main" }` under `[dependencies]`. Verify the resolved commit against the source you reviewed and retain its exact lock. Import with `import clickhouse;`. Do not silently update an existing lock.
@@ -20,10 +20,12 @@ Use the exact package API, not a guessed standard-library equivalent.
 `BuildRequest`, `NewTsvReader`, `EncodeTsvBatch`, `BuildTsvInsert`, `SendBounded`
 
 - Build TSV batches under row/byte limits; call SendBounded only on independently trusted literal IPv4 endpoint, verify TransportOk/UnknownOutcome and inspect format.
+- Use the separate https child (https/README.md and https/.agents/skills/wang-clickhouse-https/SKILL.md) for explicit Basic credentials over verified TLS1.3, exact endpoint/name/DER CA and bounded typed query or TSV insert; retain both same-source root/child pins and fixed external HTTP/HTTPS snapshot.
 
 ## Boundaries
 
 - No auth in bounded plaintext transport, no redirects/retry/replay; 2xx does not prove absence of late DB exceptions, atomicity or real ClickHouse acceptance.
+- Root plaintext SendBounded remains unauthenticated. Child Linux x64 native synthetic HTTPS only; known exception marker/header checks and buffering do not prove all delayed errors, no real server/large data streaming or SQL authorization.
 
 ## Local validation
 
