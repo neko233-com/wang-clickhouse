@@ -16,3 +16,5 @@ Wang ClickHouse HTTP 客户端。提供有界同步查询、类型参数占位�
 `examples/TelemetryBatch.wang` 演示两个假游戏事件及分块输入，只接收显式指定的自有测试端点。HTTP 仍使用缓冲式 `Net.HttpFetch`；增量能力属于数据编解码，不意味着 HTTP streaming 或 TB 数据实测。
 
 Wang 1.0.9（macOS arm64）：VM/Native 7/7，各自含小样本 UTF-8 跨块、NULL/转义、边界等验证；真实 VM localhost HTTP 模拟接收验证两个事件的精确字节。未验证真实 ClickHouse 服务、认证 TLS、Native 网络执行或大数据压力。
+
+所有权修正：TSV 批次由自身管理修改，授权失败返回新错误对象。当前 Mac 编译器严格包检查及 VM/Native 各 7 项通过。

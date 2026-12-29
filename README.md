@@ -77,3 +77,5 @@ NULL and escaped tab. The reader test covers split UTF-8 and escape boundaries,
 invalid bytes and missing final LF; budget rejection produces no partial batch.
 No real ClickHouse server, multi-gigabyte dataset, authenticated TLS or native
 network execution was tested.
+
+Ownership follow-up: TSV batch mutation is managed by its owner and invalid authorization returns a fresh failure. Strict package check and seven VM/native tests each pass on the current Mac compiler.

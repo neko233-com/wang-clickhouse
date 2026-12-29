@@ -80,7 +80,7 @@ pub fn Execute(endpoint: string, database: string, sql: string, parameters: Map<
 // Uses standard HTTP Authorization; only secure endpoints may carry credentials.
 // Caller must choose a trusted origin (the core HTTP transport follows redirects).
 pub fn Authorize(request: QueryRequest, user: string, password: string) -> QueryRequest {
-    if (!request.Ok) { return request; }
+    if (!request.Ok) { return InvalidRequest(request.Error); }
     if (!request.Url.StartsWith("https://") || user == "" || user.Contains(":") || user.AsBytes().Len() > 256 || password.AsBytes().Len() > 4096) { return InvalidRequest("invalid credentials or insecure endpoint"); }
     var headers = Json.Get(request.Options, "headers");
     Json.Put(headers, "Authorization", Json.FromString("Basic " + Crypto.Base64Encode(user + ":" + password)));
@@ -106,6 +106,23 @@ pub class TsvBatch {
     Error: string;
     RowCount: int64;
     Columns: List<TsvColumn>;
+
+    fn AppendRow(row: string, width: int32) -> bool {
+        if (row.Len() - row.Replace("\t", "").Len() != width - 1) { return false; }
+        var fields = row.Split("\t");
+        if (fields.Len() != width) { return false; }
+        var index: int32 = 0;
+        while (index < width) {
+            var cell = DecodeTsvCell(fields[index]);
+            if (!cell.Ok) { return false; }
+            var column = self.Columns.Get(index);
+            column.Values.Push(cell.Value);
+            column.Nulls.Push(cell.IsNull);
+            index += 1;
+        }
+        self.RowCount += 1;
+        return true;
+    }
 }
 
 class TsvCell {
@@ -160,22 +177,6 @@ fn DecodeTsvCell(raw: string) -> TsvCell {
     return new TsvCell { Ok: true, IsNull: false, Value: output.Join("") };
 }
 
-fn AppendTsvRow(batch: TsvBatch, row: string, width: int32) -> bool {
-    if (row.Len() - row.Replace("\t", "").Len() != width - 1) { return false; }
-    var fields = row.Split("\t");
-    if (fields.Len() != width) { return false; }
-    var index: int32 = 0;
-    while (index < width) {
-        var cell = DecodeTsvCell(fields[index]);
-        if (!cell.Ok) { return false; }
-        var column = batch.Columns.Get(index);
-        column.Values.Push(cell.Value);
-        column.Nulls.Push(cell.IsNull);
-        index += 1;
-    }
-    batch.RowCount += 1;
-    return true;
-}
 
 pub class TsvReader {
     Width: int32;
@@ -209,7 +210,7 @@ pub class TsvReader {
         while (index + 1 < lines.Len()) {
             var line = lines[index];
             if (line.AsBytes().Len() > self.MaxRowBytes) { return self.Reject("row too large"); }
-            if (!AppendTsvRow(batch, line, self.Width)) { return self.Reject("invalid TSV row"); }
+            if (!batch.AppendRow(line, self.Width)) { return self.Reject("invalid TSV row"); }
             index += 1;
         }
         self.Pending = lines[index];
