@@ -28,8 +28,30 @@ clickhouse = { git = "https://github.com/neko233-com/wang-clickhouse", branch = 
 
 `wang get . --install adapter --commit <reviewed exact ClickHouse commit> --reachable` installs exact independently named source. Four-row application v3 lock, two immutable snapshots; root and child same source. Explicit historical acquisition proves ancestor within depth 512, not byte quota; ordinary check/build remain offline. Never silently advance pins or bypass source/branch checks.
 
-`./scripts/RunNativeGate.sh <reviewed exact public ClickHouse commit>` verifies the actual lock, compiles trusted native TLS archive offline and ordinary project client, generates throwaway certificates, runs independent synthetic Go TLS1.3 loopback fixture in cached Kiri Linux x64 network-none, 1 CPU/256 MiB, and only removes owned scratch. No external database, real credentials or data.
+`./scripts/RunNativeGate.sh <reviewed exact public ClickHouse commit>` verifies the actual lock and builds the ordinary project client using the compiler-owned stock0 provider, generates throwaway certificates, runs independent synthetic Go TLS1.3 loopback fixture in cached Kiri Linux x64 network-none, 1 CPU/256 MiB, and only removes owned scratch. No external database, real credentials or data.
 
 Strict source/actual fixture consumer check passed against exact installed HTTP/HTTPS and current root ClickHouse snapshot (11 modules, 335 functions, 48 structs). Native acceptance passed the exact public four-row cold-cache application gate below.
 
-Actual cold external application gate: ClickHouse root/child `c3320a7e95637d08d339eada24901e4e242509f7`, HTTP/HTTPS `b1b89ca4fe805ac4a7ede1e0072dd90020861dc0` (two exact snapshots, four v3 lock rows). Empty isolated `WANG_HOME`, strict ordinary consumer check then offline static Linux x64 native build; independent Go TLS1.3 Kiri network-none 1 CPU/256 MiB all 15 synthetic modes passed: typed SQL/UTF-8 split chunk query and exact validated TSV insert, unexpected insert body, known exception header/marker, 500 and 302 without replay, wrong CA/name, invalid credentials/insecure origin/invalid table without dial, response cap, stall and unclean TLS truncation. Compiler SHA-256 `8035ccee28685720be34ce8556558af1bc9fa3349e831fb98bd34bcb1de90ba6`; static ELF SHA-256 `71570b690de2e60817cf2f3bcfbf0a469e5b99c5bd1f35336dcd3331c1db9321`; TLS archive SHA-256 `e382a3382710555b93ebabc4e015ab6e85c758250b09745ab71e021cf020a69e`. Owned 97 MiB archive build plus cold cache and disposable TLS credentials removed. No external database/credentials, real ClickHouse server behavior, all possible delayed errors, production or arbitrary platform proof.
+Historical external-archive cold application gate (not stock0): ClickHouse root/child `c3320a7e95637d08d339eada24901e4e242509f7`, HTTP/HTTPS `b1b89ca4fe805ac4a7ede1e0072dd90020861dc0` (two exact snapshots, four v3 lock rows). Empty isolated `WANG_HOME`, strict ordinary consumer check then offline static Linux x64 native build; independent Go TLS1.3 Kiri network-none 1 CPU/256 MiB all 15 synthetic modes passed: typed SQL/UTF-8 split chunk query and exact validated TSV insert, unexpected insert body, known exception header/marker, 500 and 302 without replay, wrong CA/name, invalid credentials/insecure origin/invalid table without dial, response cap, stall and unclean TLS truncation. Compiler SHA-256 `8035ccee28685720be34ce8556558af1bc9fa3349e831fb98bd34bcb1de90ba6`; static ELF SHA-256 `71570b690de2e60817cf2f3bcfbf0a469e5b99c5bd1f35336dcd3331c1db9321`; TLS archive SHA-256 `e382a3382710555b93ebabc4e015ab6e85c758250b09745ab71e021cf020a69e`. Owned 97 MiB archive build plus cold cache and disposable TLS credentials removed. No external database/credentials, real ClickHouse server behavior, all possible delayed errors, production or arbitrary platform proof.
+
+## Actual official stock0 installed gate
+
+The default and only current fixture mode is `CWANG=0`; external TLS archive
+variables (even empty) and mode1 are rejected before acquisition. No Cargo,
+rustc, C compiler, SDK or external archive build in the gate. Use exact
+reviewed compiler and explicitly reviewed prebuilt independent peer (absolute
+path + SHA256), or maintainer-only offline preparation:
+`CWANG=0 WANG_GATE_COMPILER=/absolute/reviewed/wang WANG_GATE_PREPARE_PEER=1 bash scripts/RunNativeGate.sh 5f4f0c0c326e54f45a4f2a359ce21c0f0bcc7dac`.
+Go/OpenSSL/Docker are independent test tools only, not application dependencies.
+
+Exact root/child `5f4f0c0c326e54f45a4f2a359ce21c0f0bcc7dac`, HTTP root/HTTPS `b1b89ca4fe805ac4a7ede1e0072dd90020861dc0`. Fresh isolated exact
+four-row v3 lock SHA256 `99e9abb5738400c79d5ff96bdc0269ae1742361d1cd8a2d8f2ecd41ac701fda4`, unchanged after check/build. Strict
+11/350/48 modules/functions/structs, clean HOME and only approved Git on PATH
+for source custody, explicit GIT_ALLOW_PROTOCOL=none after acquisition;
+Wang child environment only CWANG=0 and empty PATH. Compiler Wang1.0.10
+SHA256 `f7ccb9242241c86021b59973947b904c161ef6453d13c1d9850f3309998db9c6`, public core8b3b3140, unchanged.
+Static Linux amd64 target ELF `8641fc99e5e627c79ea6ffabbcb897f487bcd1d0043d9a7861ddf4d29479b54b`, independent offline Go peer
+`37f2efeee2cc5a47dd91c8ceeff55189c40b4663aad94fb3bf4fcba10707da24`. **15/15 typed query/insert, unexpected body, delayed exception header/marker, status/redirect no replay, wrong CA/name, invalid auth/insecure/bad table, size/stall/truncation; no real database.** Cached amd64 guest on physical AArch64 Kiri,
+1 CPU/256 MiB/network-none, owned scratch and container cleaned.
+No physical x64 throughput, real provider/cluster, other target or VM/WBC
+TLS claim. Prior external archive results are historical only.

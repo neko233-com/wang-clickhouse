@@ -159,7 +159,9 @@ func run(bin, mode string, cfg *tls.Config) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, bin, mode, listener.Addr().String(), ca).CombinedOutput()
+	cmd := exec.CommandContext(ctx, bin, mode, listener.Addr().String(), ca)
+	cmd.Env = []string{"CWANG=0", "PATH="}
+	output, err := cmd.CombinedOutput()
 	if err != nil {
 		listener.Close()
 		return fmt.Errorf("%s child: %w\n%s", mode, err, output)
