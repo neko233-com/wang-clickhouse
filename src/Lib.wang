@@ -1,6 +1,7 @@
 // ClickHouse HTTP query protocol. Values use ClickHouse typed placeholders.
 import uri;
 import utf8;
+import http;
 
 pub class QueryRequest {
     Ok: bool;
@@ -92,6 +93,82 @@ pub fn Authorize(request: QueryRequest, user: string, password: string) -> Query
 pub fn Send(request: QueryRequest) -> QueryResult {
     if (!request.Ok) { return new QueryResult { Ok: false, Status: 0, Body: "", Error: request.Error }; }
     return DecodeResponse(Net.HttpFetch(request.Url, request.Options));
+}
+
+// Opt-in single-dispatch plaintext transport. UnknownOutcome concerns transport,
+// not ClickHouse transactional semantics or exceptions inside a successful body.
+pub class BoundedQueryResult {
+    Ok: bool;
+    TransportOk: bool;
+    UnknownOutcome: bool;
+    Status: int64;
+    Body: string;
+    Error: string;
+}
+
+fn BoundedRejected(code: string) -> BoundedQueryResult {
+    return new BoundedQueryResult { Ok: false, TransportOk: false, UnknownOutcome: false, Status: 0, Body: "", Error: code };
+}
+
+fn ValidBoundedQuery(query: string) -> bool {
+    const pairs = query.Split("&");
+    if (pairs.Len() < 1 || pairs.Len() > 65) { return false; }
+    const keys: Set<string> = Set.New();
+    for i in 0..pairs.Len() {
+        const pair = pairs.Get(i);
+        const equals = pair.IndexOf("=");
+        if (equals < 1) { return false; }
+        const key = pair.Substr(0, equals);
+        const raw = pair.Substr(equals+1, pair.Len()-equals-1);
+        if (keys.Has(key)) { return false; }
+        keys.Add(key);
+        const decoded = uri.unescape(raw);
+        if (!decoded.ok || uri.escape(decoded.value) != raw) { return false; }
+        if (i == 0) {
+            if (key != "database" || decoded.value.AsBytes().Len() > 256) { return false; }
+        } else {
+            if (!key.StartsWith("param_") || !IsParameterName(key.Substr(6,key.Len()-6)) || decoded.value.AsBytes().Len() > 4096) { return false; }
+        }
+    }
+    return true;
+}
+
+// @api Execute exactly one unauthenticated bounded plaintext POST to a caller-trusted numeric IPv4 endpoint, without retries or redirects. | 对调用方信任的数字 IPv4 地址仅执行一次无凭据有界明文 POST，不重试或重定向。
+pub fn SendBounded(request: QueryRequest, allowedEndpoint: string) -> BoundedQueryResult {
+    if (!request.Ok) { return BoundedRejected("invalid request"); }
+    if (request.Url.AsBytes().Len() > 4096 || allowedEndpoint.AsBytes().Len() > 21) { return BoundedRejected("request limit"); }
+    const endpoint = uri.parse(request.Url);
+    if (!endpoint.ok || endpoint.scheme != "http" || endpoint.path != "/" || endpoint.has_fragment || !endpoint.has_query || !ValidBoundedQuery(endpoint.query)) {
+        return BoundedRejected("invalid plaintext query URL");
+    }
+    const options = request.Options;
+    if (Json.Type(options) != "object" || Json.Keys(options).Len() != 5 ||
+        Json.Type(Json.Get(options,"method")) != "string" || Json.AsString(Json.Get(options,"method")) != "POST" ||
+        Json.Type(Json.Get(options,"body")) != "string" ||
+        Json.Type(Json.Get(options,"maxResponseBytes")) != "int" ||
+        Json.Type(Json.Get(options,"timeoutMs")) != "int") { return BoundedRejected("invalid request options"); }
+    const body = Json.AsString(Json.Get(options,"body"));
+    const responseBytes = Json.AsI64(Json.Get(options,"maxResponseBytes"));
+    const timeout = Json.AsI64(Json.Get(options,"timeoutMs"));
+    if (body.AsBytes().Len() < 1 || body.AsBytes().Len() > 1048576 || responseBytes < 1 || responseBytes > 4194304 || timeout < 1 || timeout > 60000) {
+        return BoundedRejected("invalid bounded request limits");
+    }
+    const metadata = Json.Get(options,"headers");
+    if (Json.Type(metadata) != "object" || Json.Keys(metadata).Len() != 1 ||
+        Json.Type(Json.Get(metadata,"Content-Type")) != "string" ||
+        Json.AsString(Json.Get(metadata,"Content-Type")) != "text/plain; charset=utf-8") {
+        return BoundedRejected("unsupported plaintext headers");
+    }
+    const headers: Map<string, string> = Map.New();
+    headers.Set("Content-Type","text/plain; charset=utf-8");
+    const result = http.FetchBounded("POST",request.Url,headers,body,allowedEndpoint,timeout as int32,responseBytes as int32);
+    if (!result.TransportOk) {
+        return new BoundedQueryResult { Ok: false, TransportOk: false, UnknownOutcome: result.UnknownOutcome, Status: 0, Body: "", Error: result.Response.Error };
+    }
+    const status = result.Response.Status;
+    var error = "";
+    if (status < 200 || status >= 300) { error = "ClickHouse HTTP failure"; }
+    return new BoundedQueryResult { Ok: error=="", TransportOk: true, UnknownOutcome: false, Status: status, Body: result.Response.Body, Error: error };
 }
 
 // ClickHouse canonical UTF-8 TabSeparated output, one LF-terminated row per line.

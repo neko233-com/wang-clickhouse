@@ -6,3 +6,4 @@ description = "Bounded ClickHouse HTTP query client"
 authors = ["Neko"]
 
 [dependencies]
+http = { git = "https://github.com/neko233-com/wang-http", branch = "main" }

@@ -18,3 +18,23 @@ Wang ClickHouse HTTP 客户端。提供有界同步查询、类型参数占位�
 Wang 1.0.9（macOS arm64）：VM/Native 7/7，各自含小样本 UTF-8 跨块、NULL/转义、边界等验证；真实 VM localhost HTTP 模拟接收验证两个事件的精确字节。未验证真实 ClickHouse 服务、认证 TLS、Native 网络执行或大数据压力。
 
 所有权修正：TSV 批次由自身管理修改，授权失败返回新错误对象。当前 Mac 编译器严格包检查及 VM/Native 各 7 项通过。
+
+## 可选有界内网传输
+
+`SendBounded(request, allowedEndpoint)` 仅向调用方独立信任的数字 IPv4
+及精确 host:port 发送一次明文 HTTP POST。仅适用于可信隔离内网，不发送
+凭据，不访问公网，不使用 DNS，不跳转、不重试。重新验证请求描述符、唯一
+database / param_ URL 键及转义参数，只允许固定 Content-Type，其他请求头、
+认证、额外选项、TLS、非信任地址均在发送前拒绝。URL 4 KiB、完整请求 1 MiB、
+含头响应 4 MiB、传输时限 1–60,000 ms；明文不保护数据，勿放入秘密参数。
+兼容 Send/Execute/Authorize 仍保留，不具备这个有界合同。
+
+TransportOk 表示完整 HTTP 响应（包括 302/400），UnknownOutcome 表示发送后
+结果不确定，绝不自动重试。HTTP 响应不是 ClickHouse 事务、回滚或恰好一次
+的保证；2xx 也需检查延后服务端异常。调用者负责恢复与幂等。
+
+wang-http 根 Git 依赖以 v2 锁固定公开 main 提交
+30a8fa61a2467e739e7b6a9af4cc455b0afe7732。严格包及调用者检查通过，
+新增 VM/Native 各 4 项，使用瞬时本机 HTTP 合成夹具验证 UTF-8 遥测、参数
+转义、302/400 不重放、发送前限制和超时截断。早期所有权阶段另有各 7 项。
+未连接真实 ClickHouse、未验证 TLS、认证、跨平台及生产验收。

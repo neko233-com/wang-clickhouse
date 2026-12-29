@@ -79,3 +79,36 @@ No real ClickHouse server, multi-gigabyte dataset, authenticated TLS or native
 network execution was tested.
 
 Ownership follow-up: TSV batch mutation is managed by its owner and invalid authorization returns a fresh failure. Strict package check and seven VM/native tests each pass on the current Mac compiler.
+
+## Opt-in bounded private-network transport
+
+`SendBounded(request, allowedEndpoint)` sends one POST over plaintext HTTP
+to a literal IPv4 address and exact independently trusted `host:port`. Use
+only for a trusted isolated network, never public networks or credentials.
+`BuildRequest` and `BuildTsvInsert` produce suitable request descriptors; the
+new API revalidates the shape, canonical URL keys (one database plus up to 64
+unique typed parameters), UTF-8 escaped values, and permits only the exact
+Content-Type header. Extra options/headers, authentication, arbitrary query
+keys, TLS, DNS endpoint names and mismatched endpoints are rejected before I/O.
+Keep credentials and sensitive values out of SQL and parameters; plaintext
+does not provide confidentiality. Caps: URL 4 KiB, serialized HTTP request
+1 MiB including headers, response wire bytes 4 MiB including headers, transport
+deadline 1–60,000 ms. Existing compatibility Send/Execute/Authorize remain
+unchanged; their transport and redirect behavior are not this bounded contract.
+
+`TransportOk` means a complete framed HTTP response, even for 302/400.
+`UnknownOutcome` is conservative when bytes may have been dispatched but no
+complete response arrived; no retry/replay/redirect is attempted. A false
+unknown flag does **not** prove write atomicity, rollback or exactly-once
+delivery. A 2xx HTTP status does not exclude delayed ClickHouse exceptions;
+inspect the chosen format and server-side query settings. No server retry or
+transaction layer is supplied. The caller owns recovery and idempotency.
+
+The manifest's root Git dependency `wang-http` is locked to exact public
+main commit `30a8fa61a2467e739e7b6a9af4cc455b0afe7732` (v2 lock).
+Strict package + consumer checks passed. Four new VM and four native tests
+use only ephemeral local HTTP mocks: exact UTF-8 telemetry POST, escaped typed
+parameters, 302/400 no replay, predispatch credential/URL/budget refusal,
+timeout and truncation after dispatch. No real ClickHouse server, TLS,
+authenticated endpoint, cross-platform or production acceptance. The seven
+previous tests were separately verified at the preceding ownership stage.
