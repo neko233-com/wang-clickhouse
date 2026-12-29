@@ -114,3 +114,5 @@ authenticated endpoint, cross-platform or production acceptance. The seven
 previous tests were separately verified at the preceding ownership stage.
 
 Exact HTTP root dependency updated to verified `b1b89ca4fe805ac4a7ede1e0072dd90020861dc0` so the forthcoming optional HTTPS child and the plaintext root share one immutable HTTP repository snapshot. Strict root and both consumers pass, existing Mac VM/native local request/TSV groups 11/11 each. No runtime source change and no real ClickHouse/TLS acceptance at this dependency stage.
+
+Optional [wang-clickhouse-https](https/README.md) provides a separate bounded native TLS1.3 secure query/TSV transport with exact independent endpoint/name/DER trust, no redirects or replay; prefer it over legacy credential-bearing `Authorize`/`Send`. Root plaintext compatibility unchanged. Only native Linux x64 lane, no live external ClickHouse or arbitrary delayed server error guarantee.

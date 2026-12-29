@@ -40,3 +40,5 @@ wang-http 根 Git 依赖以 v2 锁固定公开 main 提交
 未连接真实 ClickHouse、未验证 TLS、认证、跨平台及生产验收。
 
 HTTP 根模块精确依赖更新为 `b1b89ca4fe805ac4a7ede1e0072dd90020861dc0`，供后续独立 HTTPS 子包共享同一不可变快照；严格所有权及现有 VM/native 请求/TSV 各 11/11。未修改运行时代码，也不代表真实 ClickHouse 或 TLS 验收。
+
+独立子包 [wang-clickhouse-https](https/README.md) 提供有界原生 TLS1.3 查询/TSV 写入，独立可信端点、证书名与 DER CA，无重定向/重放；推荐替代旧版携凭据 `Authorize`/`Send`。根包明文兼容性不变，仅支持 Linux x64 原生测试通道，不代表真实外部 ClickHouse 或全部延迟错误保证。
