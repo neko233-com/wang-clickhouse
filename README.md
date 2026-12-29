@@ -112,3 +112,5 @@ parameters, 302/400 no replay, predispatch credential/URL/budget refusal,
 timeout and truncation after dispatch. No real ClickHouse server, TLS,
 authenticated endpoint, cross-platform or production acceptance. The seven
 previous tests were separately verified at the preceding ownership stage.
+
+Exact HTTP root dependency updated to verified `b1b89ca4fe805ac4a7ede1e0072dd90020861dc0` so the forthcoming optional HTTPS child and the plaintext root share one immutable HTTP repository snapshot. Strict root and both consumers pass, existing Mac VM/native local request/TSV groups 11/11 each. No runtime source change and no real ClickHouse/TLS acceptance at this dependency stage.
