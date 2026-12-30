@@ -59,3 +59,7 @@ TLS claim. Prior external archive results are historical only.
 ## Canonical migration receipt
 
 Current source requires PascalCase aliases `ClickHouse`, `ClickHouseHttps`, `WangHttp`, `WangHttps`. Historical lower-alias dependency examples and old HTTP pins above remain historical proof only; current exact HTTP source efa2511f6d8a63b89f3a1be14b043e4e487c2206. CWANG=0 Mac retirement compiler19f2689062bb: root strict ownership clean, 11/11 existing local synthetic VM tests, optional HTTPS local same-candidate graph 10/327/54 ownership clean. No actual cloud/service or new native/TLS peer acceptance.
+
+## Exact canonical installed receipt
+
+Current immutable public source f0347a1a1a95654cb14bef26b576c65e832660ea, exact application v3 lock 35469d439b3f91788d7dc015144db34964c732ccfd640cb6ecab5a38e115f000 unchanged, strict retirement19f2689 CWANG=0 Git-only PATH with network denied after acquisition: ok: 11 module(s), 328 function(s), 54 struct(s); ownership: ok (single-owner model). No actual live service/new native claim.
