@@ -1,7 +1,7 @@
 // ClickHouse HTTP query protocol. Values use ClickHouse typed placeholders.
-import uri;
-import utf8;
-import http;
+import Uri;
+import Utf8;
+import WangHttp;
 
 pub class QueryRequest {
     Ok: bool;
@@ -35,17 +35,17 @@ fn IsParameterName(name: string) -> bool {
 pub fn BuildRequest(endpoint: string, database: string, sql: string, parameters: Map<string, string>, maximumResponseBytes: int64, timeoutMilliseconds: int64) -> QueryRequest {
     if (endpoint.AsBytes().Len() > 2048 || database.AsBytes().Len() > 256 || sql.AsBytes().Len() > 1048576 || sql == "") { return InvalidRequest("invalid query size"); }
     if (maximumResponseBytes < 1 || maximumResponseBytes > 16777216 || timeoutMilliseconds < 1 || timeoutMilliseconds > 120000) { return InvalidRequest("invalid request limits"); }
-    var address = uri.parse(endpoint);
+    var address = Uri.parse(endpoint);
     if (!address.ok || (address.scheme != "http" && address.scheme != "https") || address.host == "" || address.has_query || address.has_fragment || (address.path != "" && address.path != "/")) { return InvalidRequest("endpoint must be an HTTP origin"); }
     if (parameters.Len() > 64) { return InvalidRequest("too many parameters"); }
     address.path = "/";
-    var url = address.text() + "?database=" + uri.escape(database);
+    var url = address.text() + "?database=" + Uri.escape(database);
     var keys = parameters.Keys();
     var index: int32 = 0;
     while (index < keys.Len()) {
         var key = keys.Get(index);
         if (!IsParameterName(key) || parameters.Get(key).AsBytes().Len() > 4096) { return InvalidRequest("invalid parameter"); }
-        url += "&param_" + key + "=" + uri.escape(parameters.Get(key));
+        url += "&param_" + key + "=" + Uri.escape(parameters.Get(key));
         if (url.AsBytes().Len() > 16384) { return InvalidRequest("request URL too large"); }
         index += 1;
     }
@@ -122,8 +122,8 @@ fn ValidBoundedQuery(query: string) -> bool {
         const raw = pair.Substr(equals+1, pair.Len()-equals-1);
         if (keys.Has(key)) { return false; }
         keys.Add(key);
-        const decoded = uri.unescape(raw);
-        if (!decoded.ok || uri.escape(decoded.value) != raw) { return false; }
+        const decoded = Uri.unescape(raw);
+        if (!decoded.ok || Uri.escape(decoded.value) != raw) { return false; }
         if (i == 0) {
             if (key != "database" || decoded.value.AsBytes().Len() > 256) { return false; }
         } else {
@@ -137,7 +137,7 @@ fn ValidBoundedQuery(query: string) -> bool {
 pub fn SendBounded(request: QueryRequest, allowedEndpoint: string) -> BoundedQueryResult {
     if (!request.Ok) { return BoundedRejected("invalid request"); }
     if (request.Url.AsBytes().Len() > 4096 || allowedEndpoint.AsBytes().Len() > 21) { return BoundedRejected("request limit"); }
-    const endpoint = uri.parse(request.Url);
+    const endpoint = Uri.parse(request.Url);
     if (!endpoint.ok || endpoint.scheme != "http" || endpoint.path != "/" || endpoint.has_fragment || !endpoint.has_query || !ValidBoundedQuery(endpoint.query)) {
         return BoundedRejected("invalid plaintext query URL");
     }
@@ -161,7 +161,7 @@ pub fn SendBounded(request: QueryRequest, allowedEndpoint: string) -> BoundedQue
     }
     const headers: Map<string, string> = Map.New();
     headers.Set("Content-Type","text/plain; charset=utf-8");
-    const result = http.FetchBounded("POST",request.Url,headers,body,allowedEndpoint,timeout as int32,responseBytes as int32);
+    const result = WangHttp.FetchBounded("POST",request.Url,headers,body,allowedEndpoint,timeout as int32,responseBytes as int32);
     if (!result.TransportOk) {
         return new BoundedQueryResult { Ok: false, TransportOk: false, UnknownOutcome: result.UnknownOutcome, Status: 0, Body: "", Error: result.Response.Error };
     }
@@ -260,7 +260,7 @@ pub class TsvReader {
     MaxRowBytes: int32;
     MaxChunkBytes: int32;
     MaxRowsPerBatch: int32;
-    Decoder: utf8.Decoder;
+    Decoder: Utf8.Decoder;
     Pending: string;
     Failure: string;
     Closed: bool;
@@ -309,7 +309,7 @@ pub class TsvReader {
 pub fn NewTsvReader(width: int32, maximumRowBytes: int32, maximumChunkBytes: int32, maximumRowsPerBatch: int32) -> TsvReader {
     var error = "";
     if (width < 1 || width > 128 || maximumRowBytes < 1 || maximumRowBytes > 1048576 || maximumChunkBytes < 1 || maximumChunkBytes > 1048576 || maximumRowsPerBatch < 1 || maximumRowsPerBatch > 4096) { error = "invalid TSV limits"; }
-    return new TsvReader { Width: width, MaxRowBytes: maximumRowBytes, MaxChunkBytes: maximumChunkBytes, MaxRowsPerBatch: maximumRowsPerBatch, Decoder: utf8.decoder(), Pending: "", Failure: error, Closed: false };
+    return new TsvReader { Width: width, MaxRowBytes: maximumRowBytes, MaxChunkBytes: maximumChunkBytes, MaxRowsPerBatch: maximumRowsPerBatch, Decoder: Utf8.decoder(), Pending: "", Failure: error, Closed: false };
 }
 
 pub class EncodedTsv {

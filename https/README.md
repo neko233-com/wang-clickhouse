@@ -16,17 +16,17 @@ Root ClickHouse `http` and child external `http`/`https` all bind exact `b1b89ca
 
 ```toml
 [dependencies]
-https = { git_package = { origin = "https://github.com/neko233-com/wang-http", branch = "main", subdir = "https" } }
+WangHttps = { git_package = { origin = "https://github.com/neko233-com/wang-http", branch = "main", subdir = "https" } }
 ```
 
-`wang get . --install https --commit b1b89ca4fe805ac4a7ede1e0072dd90020861dc0 --reachable` (Wang a1e0a916 or later). Then add:
+`wang get . --install WangHttps --commit b1b89ca4fe805ac4a7ede1e0072dd90020861dc0 --reachable` (Wang a1e0a916 or later). Then add:
 
 ```toml
-adapter = { git_package = { origin = "https://github.com/neko233-com/wang-clickhouse", branch = "main", subdir = "https" } }
-clickhouse = { git = "https://github.com/neko233-com/wang-clickhouse", branch = "main" }
+ClickHouseHttps = { git_package = { origin = "https://github.com/neko233-com/wang-clickhouse", branch = "main", subdir = "https" } }
+ClickHouse = { git = "https://github.com/neko233-com/wang-clickhouse", branch = "main" }
 ```
 
-`wang get . --install adapter --commit <reviewed exact ClickHouse commit> --reachable` installs exact independently named source. Four-row application v3 lock, two immutable snapshots; root and child same source. Explicit historical acquisition proves ancestor within depth 512, not byte quota; ordinary check/build remain offline. Never silently advance pins or bypass source/branch checks.
+`wang get . --install ClickHouseHttps --commit <reviewed exact ClickHouse commit> --reachable` installs exact independently named source. Four-row application v3 lock, two immutable snapshots; root and child same source. Explicit historical acquisition proves ancestor within depth 512, not byte quota; ordinary check/build remain offline. Never silently advance pins or bypass source/branch checks.
 
 `./scripts/RunNativeGate.sh <reviewed exact public ClickHouse commit>` verifies the actual lock and builds the ordinary project client using the compiler-owned stock0 provider, generates throwaway certificates, runs independent synthetic Go TLS1.3 loopback fixture in cached Kiri Linux x64 network-none, 1 CPU/256 MiB, and only removes owned scratch. No external database, real credentials or data.
 
@@ -55,3 +55,7 @@ Static Linux amd64 target ELF `8641fc99e5e627c79ea6ffabbcb897f487bcd1d0043d9a786
 1 CPU/256 MiB/network-none, owned scratch and container cleaned.
 No physical x64 throughput, real provider/cluster, other target or VM/WBC
 TLS claim. Prior external archive results are historical only.
+
+## Canonical migration receipt
+
+Current source requires PascalCase aliases `ClickHouse`, `ClickHouseHttps`, `WangHttp`, `WangHttps`. Historical lower-alias dependency examples and old HTTP pins above remain historical proof only; current exact HTTP source efa2511f6d8a63b89f3a1be14b043e4e487c2206. CWANG=0 Mac retirement compiler19f2689062bb: root strict ownership clean, 11/11 existing local synthetic VM tests, optional HTTPS local same-candidate graph 10/327/54 ownership clean. No actual cloud/service or new native/TLS peer acceptance.

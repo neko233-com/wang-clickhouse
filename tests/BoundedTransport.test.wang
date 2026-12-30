@@ -1,4 +1,4 @@
-import "../src/Lib.wang" as ch;
+import "../src/Lib.wang" as ClickHouse;
 
 fn Fixture(address: Channel<string>, captured: Channel<string>, done: Channel<int>, mode: int32) {
     var expectedBodyBytes: int32 = 8;
@@ -51,7 +51,7 @@ fn Fixture(address: Channel<string>, captured: Channel<string>, done: Channel<in
 
 @Test
 fn SendsExactTelemetryAndPreservesUtf8() {
-    const reader=ch.NewTsvReader(2,64,64,4);
+    const reader=ClickHouse.NewTsvReader(2,64,64,4);
     const raw="0007\t茶\n".AsBytes();
     const batch=reader.Feed(raw,0,raw.Len());
     Assert(batch.Ok && reader.Finish().Ok);
@@ -62,8 +62,8 @@ fn SendsExactTelemetryAndPreservesUtf8() {
     const done: Channel<int> = Channel.Create(1);
     wang func Fixture(addr,capture,done,0);
     const endpoint=addr.Receive();
-    const request=ch.BuildTsvInsert("http://"+endpoint,"analytics", "game_events",columns,batch,512,1024,1000);
-    const result=ch.SendBounded(request,endpoint);
+    const request=ClickHouse.BuildTsvInsert("http://"+endpoint,"analytics", "game_events",columns,batch,512,1024,1000);
+    const result=ClickHouse.SendBounded(request,endpoint);
     Assert(result.Ok && result.TransportOk && !result.UnknownOutcome);
     AssertEq(result.Body,"中");
     const sent=capture.Receive();
@@ -82,8 +82,8 @@ fn KnownResponsesDoNotRetryOrRedirect() {
         wang func Fixture(addr,capture,done,mode);
         const endpoint=addr.Receive();
         const params: Map<string,string> = Map.New(); params.Set("value","x&茶");
-        const request=ch.BuildRequest("http://"+endpoint,"analytics","SELECT 1",params,1024,1000);
-        const result=ch.SendBounded(request,endpoint);
+        const request=ClickHouse.BuildRequest("http://"+endpoint,"analytics","SELECT 1",params,1024,1000);
+        const result=ClickHouse.SendBounded(request,endpoint);
         Assert(!result.Ok && result.TransportOk && !result.UnknownOutcome);
         if (mode==1) { AssertEq(result.Status,302); }
         else { AssertEq(result.Status,400); AssertEq(result.Body,"no"); }
@@ -103,9 +103,9 @@ fn TimeoutAndTruncationAreUnknownAfterDispatch() {
         wang func Fixture(addr,capture,done,mode);
         const endpoint=addr.Receive();
         const params: Map<string,string> = Map.New();
-        const request=ch.BuildRequest("http://"+endpoint,"analytics","INSERT 1",params,1024,100);
+        const request=ClickHouse.BuildRequest("http://"+endpoint,"analytics","INSERT 1",params,1024,100);
         const start=Time.NowUs();
-        const result=ch.SendBounded(request,endpoint);
+        const result=ClickHouse.SendBounded(request,endpoint);
         const elapsed=Time.NowUs()-start;
         Assert(!result.Ok && !result.TransportOk && result.UnknownOutcome);
         AssertEq(result.Body,"");
@@ -120,22 +120,22 @@ fn TimeoutAndTruncationAreUnknownAfterDispatch() {
 @Test
 fn PredispatchRejectsCredentialsEndpointAndLimits() {
     const params: Map<string,string> = Map.New();
-    const one=ch.BuildRequest("http://127.0.0.1:1","analytics","SELECT 1",params,1024,100);
-    const wrong=ch.SendBounded(one,"127.0.0.1:2");
+    const one=ClickHouse.BuildRequest("http://127.0.0.1:1","analytics","SELECT 1",params,1024,100);
+    const wrong=ClickHouse.SendBounded(one,"127.0.0.1:2");
     Assert(!wrong.TransportOk && !wrong.UnknownOutcome);
     AssertEq(wrong.Error,"endpoint not allowed");
-    const secure=ch.Authorize(ch.BuildRequest("https://127.0.0.1:1","analytics","SELECT 1",params,1024,100),"synthetic","fixture");
-    Assert(!ch.SendBounded(secure,"127.0.0.1:1").UnknownOutcome);
-    const oversized=ch.BuildRequest("http://127.0.0.1:1","analytics","SELECT 1",params,4194305,100);
-    AssertEq(ch.SendBounded(oversized,"127.0.0.1:1").Error,"invalid bounded request limits");
-    const forged=ch.BuildRequest("http://127.0.0.1:1","analytics","SELECT 1",params,1024,100);
+    const secure=ClickHouse.Authorize(ClickHouse.BuildRequest("https://127.0.0.1:1","analytics","SELECT 1",params,1024,100),"synthetic","fixture");
+    Assert(!ClickHouse.SendBounded(secure,"127.0.0.1:1").UnknownOutcome);
+    const oversized=ClickHouse.BuildRequest("http://127.0.0.1:1","analytics","SELECT 1",params,4194305,100);
+    AssertEq(ClickHouse.SendBounded(oversized,"127.0.0.1:1").Error,"invalid bounded request limits");
+    const forged=ClickHouse.BuildRequest("http://127.0.0.1:1","analytics","SELECT 1",params,1024,100);
     forged.Url+="&password=synthetic";
-    AssertEq(ch.SendBounded(forged,"127.0.0.1:1").Error,"invalid plaintext query URL");
+    AssertEq(ClickHouse.SendBounded(forged,"127.0.0.1:1").Error,"invalid plaintext query URL");
     const headers=Json.Get(one.Options,"headers");
     Json.Put(headers,"Authorization",Json.FromString("synthetic"));
     Json.Put(one.Options,"headers",headers);
-    AssertEq(ch.SendBounded(one,"127.0.0.1:1").Error,"unsupported plaintext headers");
-    const repeated=ch.BuildRequest("http://127.0.0.1:1","analytics","SELECT 1",params,1024,100);
+    AssertEq(ClickHouse.SendBounded(one,"127.0.0.1:1").Error,"unsupported plaintext headers");
+    const repeated=ClickHouse.BuildRequest("http://127.0.0.1:1","analytics","SELECT 1",params,1024,100);
     repeated.Url+="&database=other";
-    AssertEq(ch.SendBounded(repeated,"127.0.0.1:1").Error,"invalid plaintext query URL");
+    AssertEq(ClickHouse.SendBounded(repeated,"127.0.0.1:1").Error,"invalid plaintext query URL");
 }

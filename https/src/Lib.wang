@@ -1,6 +1,6 @@
-import clickhouse;
-import https;
-import utf8;
+import ClickHouse;
+import WangHttps;
+import Utf8;
 
 pub class Endpoint {
     Valid:bool;
@@ -23,12 +23,12 @@ fn ValidCredential(value:string,limit:int32) -> bool {
     for i in 0..raw.Len() { if (raw[i]<32 || raw[i]==127) { return false; } }
     return true;
 }
-fn Failed(code:string,transport:bool,unknown:bool,status:int64) -> clickhouse.BoundedQueryResult {
-    return new clickhouse.BoundedQueryResult { Ok:false, TransportOk:transport, UnknownOutcome:unknown, Status:status, Body:"", Error:code };
+fn Failed(code:string,transport:bool,unknown:bool,status:int64) -> ClickHouse.BoundedQueryResult {
+    return new ClickHouse.BoundedQueryResult { Ok:false, TransportOk:transport, UnknownOutcome:unknown, Status:status, Body:"", Error:code };
 }
 // Only internally built query/insert descriptors enter this transport. Never
 // put authentication in a URL or trust caller-forged arbitrary HTTP options.
-fn Send(endpoint:Endpoint,request:clickhouse.QueryRequest,user:string,password:string,insert:bool) -> clickhouse.BoundedQueryResult {
+fn Send(endpoint:Endpoint,request:ClickHouse.QueryRequest,user:string,password:string,insert:bool) -> ClickHouse.BoundedQueryResult {
     if (!request.Ok) { return Failed(request.Error,false,false,0); }
     if (!endpoint.Valid || !ValidCredential(user,256) || user.Contains(":") || !ValidCredential(password,4096)) { return Failed("invalid endpoint or authorization",false,false,0); }
     // ClickHouse's HTTP status alone is not a query success guarantee. Ask
@@ -40,7 +40,7 @@ fn Send(endpoint:Endpoint,request:clickhouse.QueryRequest,user:string,password:s
     var headers:Map<string,string> = Map.New();
     headers.Set("Content-Type","text/plain; charset=utf-8");
     headers.Set("Authorization","Basic "+Crypto.Base64Encode(user+":"+password));
-    const result=https.FetchBytesBounded("POST",url,headers,body.AsBytes(),endpoint.DialEndpoint,endpoint.TrustedName,endpoint.CaDer,endpoint.TimeoutMs,endpoint.MaxResponseBytes);
+    const result=WangHttps.FetchBytesBounded("POST",url,headers,body.AsBytes(),endpoint.DialEndpoint,endpoint.TrustedName,endpoint.CaDer,endpoint.TimeoutMs,endpoint.MaxResponseBytes);
     if (!result.TransportOk) { return Failed(result.Response.Error,false,result.UnknownOutcome,result.Response.Status); }
     const status=result.Response.Status;
     // Error bodies can contain SQL, parameters or server/private information;
@@ -48,23 +48,23 @@ fn Send(endpoint:Endpoint,request:clickhouse.QueryRequest,user:string,password:s
     if (!result.Response.Ok) { return Failed("ClickHouse HTTP failure",true,false,status); }
     if (result.Response.Headers.Has("content-encoding") && result.Response.Headers.Get("content-encoding").Trim().ToLower()!="identity") { return Failed("unsupported response coding",true,true,status); }
     if (result.Response.Headers.Has("x-clickhouse-exception-code") && result.Response.Headers.Get("x-clickhouse-exception-code").Trim()!="0") { return Failed("ClickHouse exception",true,true,status); }
-    if (!utf8.valid(result.Response.Body)) { return Failed("invalid utf8 response",true,true,status); }
+    if (!Utf8.valid(result.Response.Body)) { return Failed("invalid utf8 response",true,true,status); }
     const output=result.Response.Body.AsString();
     if (output.Contains("\r\n__exception__\r\n") || output.Contains("\n__exception__\n") || output.Contains("DB::Exception:")) { return Failed("ClickHouse exception marker",true,true,status); }
     if (insert && output.Trim()!="") { return Failed("unexpected insert response",true,true,status); }
-    return new clickhouse.BoundedQueryResult { Ok:true, TransportOk:true, UnknownOutcome:false, Status:status, Body:output, Error:"" };
+    return new ClickHouse.BoundedQueryResult { Ok:true, TransportOk:true, UnknownOutcome:false, Status:status, Body:output, Error:"" };
 }
 // Trusted SQL template only; values transported in ClickHouse typed param_
 // query descriptors rather than interpolated into SQL. No automatic retry.
-pub fn ExecuteQuery(endpoint:Endpoint,user:string,password:string,database:string,sql:string,parameters:Map<string,string>) -> clickhouse.BoundedQueryResult {
+pub fn ExecuteQuery(endpoint:Endpoint,user:string,password:string,database:string,sql:string,parameters:Map<string,string>) -> ClickHouse.BoundedQueryResult {
     if (!endpoint.Valid) { return Failed("invalid endpoint",false,false,0); }
-    const request=clickhouse.BuildRequest(endpoint.Origin,database,sql,parameters,endpoint.MaxResponseBytes as int64,endpoint.TimeoutMs as int64);
+    const request=ClickHouse.BuildRequest(endpoint.Origin,database,sql,parameters,endpoint.MaxResponseBytes as int64,endpoint.TimeoutMs as int64);
     return Send(endpoint,request,user,password,false);
 }
 // Validate table/column identifiers and bounded UTF-8 TSV batch using the
 // root library. Success requires an empty (or whitespace-only) insert body.
-pub fn InsertTsv(endpoint:Endpoint,user:string,password:string,database:string,table:string,columns:List<string>,batch:clickhouse.TsvBatch,maxBatchBytes:int64) -> clickhouse.BoundedQueryResult {
+pub fn InsertTsv(endpoint:Endpoint,user:string,password:string,database:string,table:string,columns:List<string>,batch:ClickHouse.TsvBatch,maxBatchBytes:int64) -> ClickHouse.BoundedQueryResult {
     if (!endpoint.Valid) { return Failed("invalid endpoint",false,false,0); }
-    const request=clickhouse.BuildTsvInsert(endpoint.Origin,database,table,columns,batch,maxBatchBytes,endpoint.MaxResponseBytes as int64,endpoint.TimeoutMs as int64);
+    const request=ClickHouse.BuildTsvInsert(endpoint.Origin,database,table,columns,batch,maxBatchBytes,endpoint.MaxResponseBytes as int64,endpoint.TimeoutMs as int64);
     return Send(endpoint,request,user,password,true);
 }

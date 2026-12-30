@@ -44,3 +44,7 @@ HTTP 根模块精确依赖更新为 `b1b89ca4fe805ac4a7ede1e0072dd90020861dc0`�
 独立子包 [wang-clickhouse-https](https/README.md) 提供有界原生 TLS1.3 查询/TSV 写入，独立可信端点、证书名与 DER CA，无重定向/重放；推荐替代旧版携凭据 `Authorize`/`Send`。根包明文兼容性不变，仅支持 Linux x64 原生测试通道，不代表真实外部 ClickHouse 或全部延迟错误保证。
 
 官方编译器内置 **CWANG=0** HTTPS 安装依赖实际验证：15/15 类型化查询/写入、异常写入响应、延迟异常头/标记、状态/重定向不重放、错误 CA/主机名、非法鉴权/不安全源/非法表、超限/停顿/截断；无真实数据库。精确 v3 四行锁不变，干净 HOME、Git-only PATH，获取后禁 Git 网络，运行子进程仅 CWANG0/空 PATH，无外部 TLS archive/工具链。物理 AArch64 Kiri 的 amd64 目标 guest，非物理 x64 性能、非真实服务或其他平台验收。详见 [子包收据](https/README.md)。
+
+## Canonical migration receipt
+
+Current source requires PascalCase aliases `ClickHouse`, `ClickHouseHttps`, `WangHttp`, `WangHttps`. Historical lower-alias dependency examples and old HTTP pins above remain historical proof only; current exact HTTP source efa2511f6d8a63b89f3a1be14b043e4e487c2206. CWANG=0 Mac retirement compiler19f2689062bb: root strict ownership clean, 11/11 existing local synthetic VM tests, optional HTTPS local same-candidate graph 10/327/54 ownership clean. No actual cloud/service or new native/TLS peer acceptance.

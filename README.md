@@ -3,12 +3,12 @@
 A small Wang client for the ClickHouse HTTP interface. Version 0.1.0 supports bounded synchronous text queries and ClickHouse typed query parameter bindings without SQL string interpolation. It deliberately does not offer an ORM, binary Native format, query streaming, async pooling or automatic retry for writes.
 
 ```wang
-import "../src/Lib.wang" as clickhouse;
+import "../src/Lib.wang" as ClickHouse;
 
 fn main() {
     var parameters: Map<string, string> = Map.New();
     parameters.Set("name", "example");
-    var result = clickhouse.Execute("http://127.0.0.1:8123", "default", r#"SELECT {name:String} FORMAT TSV"#, parameters, 1048576, 5000);
+    var result = ClickHouse.Execute("http://127.0.0.1:8123", "default", r#"SELECT {name:String} FORMAT TSV"#, parameters, 1048576, 5000);
     if (result.Ok) {
         Io.Println(result.Body);
     } else {
@@ -118,3 +118,7 @@ Exact HTTP root dependency updated to verified `b1b89ca4fe805ac4a7ede1e0072dd900
 Optional [wang-clickhouse-https](https/README.md) provides a separate bounded native TLS1.3 secure query/TSV transport with exact independent endpoint/name/DER trust, no redirects or replay; prefer it over legacy credential-bearing `Authorize`/`Send`. Root plaintext compatibility unchanged. Only native Linux x64 lane, no live external ClickHouse or arbitrary delayed server error guarantee.
 
 Actual compiler-owned official **CWANG=0** HTTPS installed gate: 15/15 typed query/insert, unexpected body, delayed exception header/marker, status/redirect no replay, wrong CA/name, invalid auth/insecure/bad table, size/stall/truncation; no real database. Exact frozen four-row v3 lock unchanged, Git-only compiler PATH, no external archive/toolchain. See [child reproducibility receipt](https/README.md). AArch64 Kiri host with amd64 target guest; no real service/physical x64 or other platform claim.
+
+## Canonical migration receipt
+
+Current source requires PascalCase aliases `ClickHouse`, `ClickHouseHttps`, `WangHttp`, `WangHttps`. Historical lower-alias dependency examples and old HTTP pins above remain historical proof only; current exact HTTP source efa2511f6d8a63b89f3a1be14b043e4e487c2206. CWANG=0 Mac retirement compiler19f2689062bb: root strict ownership clean, 11/11 existing local synthetic VM tests, optional HTTPS local same-candidate graph 10/327/54 ownership clean. No actual cloud/service or new native/TLS peer acceptance.
